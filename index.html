@@ -67,11 +67,11 @@
     }
     .logo {
       position: relative;
-      width: clamp(260px, 42vw, 560px);
+      width: clamp(182px, 29.4vw, 392px);
       aspect-ratio: 1475 / 806;
       --mx: 50%;
       --my: 50%;
-      --r: 110px;
+      --r: 77px;
     }
     .logo img {
       position: absolute; inset: 0;
@@ -108,6 +108,11 @@
               mask-image: radial-gradient(circle var(--r) at var(--mx) var(--my), #000 0%, #000 35%, transparent 100%);
     }
     .logo.is-hover .lens { opacity: 1; }
+
+    /* Now and then the mark drifts out of focus on its own, then settles back */
+    .logo .haze, .logo .haze2 { opacity: 0; pointer-events: none; transform-origin: center; }
+    .logo .haze  { filter: blur(12px); }
+    .logo .haze2 { filter: blur(4px); }
     .logo.is-hover .sharp {
       -webkit-mask-image: radial-gradient(circle var(--r) at var(--mx) var(--my), transparent 0%, transparent 30%, #000 100%);
               mask-image: radial-gradient(circle var(--r) at var(--mx) var(--my), transparent 0%, transparent 30%, #000 100%);
@@ -166,7 +171,7 @@
       .logo .lens { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .rain, .logo .ghost, .logo .lens { display: none; }
+      .rain, .logo .ghost, .logo .lens, .logo .haze, .logo .haze2 { display: none; }
       .logo .sharp, .tagline, .foot { animation: none; opacity: 1; transform: none; }
     }
   </style>
@@ -179,6 +184,8 @@
       <h1 class="logo">
         <img class="ghost" src="brand_assets/logo-blurred-spaces-serif-white.png" alt="" aria-hidden="true">
         <img class="sharp" src="brand_assets/logo-blurred-spaces-serif-white.png" alt="BLURRED SPACES">
+        <img class="haze"  src="brand_assets/logo-blurred-spaces-serif-white.png" alt="" aria-hidden="true">
+        <img class="haze2" src="brand_assets/logo-blurred-spaces-serif-white.png" alt="" aria-hidden="true">
         <img class="lens"  src="brand_assets/logo-blurred-spaces-serif-white.png" alt="" aria-hidden="true">
       </h1>
       <p class="tagline">creatively strategic</p>
@@ -191,13 +198,12 @@
   </main>
 
   <script>
-    /* ---------- Digital rain that bounces off the top of the logo ---------- */
+    /* ---------- Digital rain, falling behind everything ---------- */
     (() => {
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
       const canvas = document.querySelector('.rain');
       const ctx = canvas.getContext('2d');
-      const logo = document.querySelector('.logo');
 
       const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789BLURREDSPACES:+*<>=';
       const pick = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
@@ -208,47 +214,9 @@
         { share: .40, size: 11.2, speed: [0.50, 0.75], alpha: .65, trail: 31, glow: 0 },
         { share: .20, size: 15.4, speed: [0.80, 1.10], alpha: 1.0, trail: 25, glow: 10 },
       ];
-      const GRAVITY = 0.022;    // only acts on drops once they have bounced
-      const RESTITUTION = 0.45; // how much speed survives each later bounce
-      const TIME = 0.69;        // overall pace: everything (fall, arcs, flicker) scales with this
+      const TIME = 0.69; // overall pace: fall and flicker scale with this
 
-      let W, H, dpr, drops = [], box, last = 0;
-
-      // The logo's skyline: for each column of the image, how far down the first solid pixel is
-      // (as a fraction of its height). Lets drops land on the letters, not on an invisible line.
-      let skyline = null;
-      const buildSkyline = () => {
-        const img = logo.querySelector('.sharp');
-        if (!img.complete || !img.naturalWidth) return;
-        const cols = 400, rows = Math.round(cols * img.naturalHeight / img.naturalWidth);
-        const c = document.createElement('canvas');
-        c.width = cols; c.height = rows;
-        const x = c.getContext('2d', { willReadFrequently: true });
-        x.drawImage(img, 0, 0, cols, rows);
-        let data;
-        try { data = x.getImageData(0, 0, cols, rows).data; } catch { return; }
-        skyline = new Float32Array(cols).fill(Infinity);
-        for (let i = 0; i < cols; i++) {
-          for (let j = 0; j < rows; j++) {
-            if (data[(j * cols + i) * 4 + 3] > 110) { skyline[i] = j / rows; break; }
-          }
-        }
-        measure();
-      };
-
-      const measure = () => {
-        const r = logo.getBoundingClientRect();
-        box = { left: r.left, right: r.right, top: r.top, height: r.height, width: r.width,
-                cx: (r.left + r.right) / 2, half: r.width / 2 };
-      };
-
-      // Height of the letters' top edge under a given x, or Infinity where nothing is there
-      const surfaceAt = (x) => {
-        if (x < box.left || x > box.right) return Infinity;
-        if (!skyline) return box.top;
-        const i = Math.min(skyline.length - 1, Math.max(0, ((x - box.left) / box.width * skyline.length) | 0));
-        return box.top + skyline[i] * box.height;
-      };
+      let W, H, dpr, drops = [], last = 0;
 
       const layerFor = () => {
         let n = Math.random();
@@ -260,12 +228,9 @@
         const L = d.L = layerFor();
         d.x = Math.round(Math.random() * (W / L.size)) * L.size;
         d.y = initial ? -Math.random() * H * 0.6 - L.size : -Math.random() * 240 - L.size;
-        d.vx = 0;
         d.vy = L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]);
-        d.free = false;     // true once it has bounced
-        d.resting = false;  // sliding along the top edge
         d.red = Math.random() < 0.06;
-        d.trail = [{ x: d.x, y: d.y, c: pick() }];   // head first
+        d.trail = [{ y: d.y, c: pick() }];   // head first
         return d;
       };
 
@@ -276,60 +241,21 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        measure();
         const count = Math.round((W / 16) * 0.6);
         drops = Array.from({ length: count }, () => spawn({}, true));
       };
 
       const step = (d, dt) => {
         const L = d.L;
-        const prevY = d.y;
-
-        if (d.free && !d.resting) d.vy += GRAVITY * dt;
-        d.x += d.vx * dt;
         d.y += d.vy * dt;
-
-        const surface = surfaceAt(d.x);
-
-        if (d.vy > 0 && prevY <= surface + 1 && d.y >= surface) {
-          d.y = surface;
-          const away = Math.sign(d.x - box.cx) || (Math.random() < .5 ? -1 : 1);
-          if (!d.free) {
-            // First contact: a slow, high arc up and outward, wider towards the edges
-            d.free = true;
-            d.vy = -(1.1 + Math.random() * 0.9) * (L.size / 11.2);
-            d.vx = away * (0.25 + Math.abs(d.x - box.cx) / box.half * 0.9 + Math.random() * 0.5);
-          } else if (d.vy > 0.45) {
-            d.vy = -d.vy * RESTITUTION;
-          } else {
-            d.vy = 0;
-            d.resting = true;
-          }
-        }
-
-        if (d.resting) {
-          if (surface < d.y - 3) {
-            // Ran into a taller letter: turn around
-            d.x -= d.vx * dt; d.vx = -d.vx;
-          } else if (surface > d.y + 3) {
-            // Slid off the edge of a letter: drop again
-            d.resting = false;
-          } else {
-            d.y = surface; d.vx += Math.sign(d.vx || 1) * 0.02 * dt;
-          }
-        }
-
         // Lay down a new glyph each time the head has travelled one glyph
-        const h = d.trail[0];
-        if (Math.hypot(d.x - h.x, d.y - h.y) >= L.size) {
-          d.trail.unshift({ x: d.x, y: d.y, c: pick() });
+        if (d.y - d.trail[0].y >= L.size) {
+          d.trail.unshift({ y: d.y, c: pick() });
           if (d.trail.length > L.trail) d.trail.pop();
         }
         // Glyphs flicker now and then
         if (Math.random() < 0.04 * dt) d.trail[(Math.random() * d.trail.length) | 0].c = pick();
-
-        const tail = d.trail[d.trail.length - 1];
-        if (tail.y > H + L.size || d.x < -L.size * 2 || d.x > W + L.size * 2) spawn(d, false);
+        if (d.trail[d.trail.length - 1].y > H + L.size) spawn(d, false);
       };
 
       const render = (d) => {
@@ -339,13 +265,12 @@
           const g = d.trail[i];
           const a = L.alpha * Math.pow(1 - i / L.trail, 1.6) * 0.75;
           ctx.fillStyle = d.red ? `rgba(221, 51, 51, ${a})` : `rgba(205, 205, 205, ${a})`;
-          ctx.fillText(g.c, g.x, g.y);
+          ctx.fillText(g.c, d.x, g.y);
         }
         // The head: bright, with a soft glow on the near layer
-        const hd = d.trail[0];
         if (L.glow) { ctx.shadowColor = d.red ? 'rgba(255, 90, 80, .9)' : 'rgba(255, 255, 255, .85)'; ctx.shadowBlur = L.glow; }
         ctx.fillStyle = d.red ? `rgba(255, 138, 128, ${L.alpha})` : `rgba(255, 255, 255, ${L.alpha})`;
-        ctx.fillText(hd.c, d.x, d.y);
+        ctx.fillText(d.trail[0].c, d.x, d.y);
         ctx.shadowBlur = 0;
       };
 
@@ -367,10 +292,6 @@
 
       resize();
       addEventListener('resize', resize);
-      // Re-measure once the logo has its final size (fonts and image loaded)
-      const img = logo.querySelector('.sharp');
-      if (img.complete) buildSkyline(); else img.addEventListener('load', buildSkyline);
-      document.fonts && document.fonts.ready.then(measure);
 
       // Pause when the tab is hidden, resume when it comes back
       document.addEventListener('visibilitychange', () => {
@@ -379,6 +300,59 @@
 
       // Begin once the logo has resolved
       setTimeout(start, 500);
+    })();
+
+    /* ---------- The logo loses focus now and then ---------- */
+    (() => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      const logo  = document.querySelector('.logo');
+      const sharp = logo.querySelector('.sharp');
+      const haze  = logo.querySelector('.haze');
+      const haze2 = logo.querySelector('.haze2');
+      const ease  = 'cubic-bezier(.16,1,.3,1)';
+      const rand  = (a, b) => a + Math.random() * (b - a);
+
+      // A few different ways of going out of focus, picked at random each time
+      const moves = [
+        // Breathe: the whole mark softens, then pulls back into focus
+        () => {
+          const t = rand(1800, 2600);
+          haze.animate([{ opacity: 0 }, { opacity: .95, offset: .4 }, { opacity: 0 }], { duration: t, easing: ease });
+          sharp.animate([{ opacity: 1 }, { opacity: .15, offset: .4 }, { opacity: 1 }], { duration: t, easing: ease });
+        },
+        // Smear: a sideways stretch, like a lens racking focus
+        () => {
+          const t = rand(1400, 2000), sx = rand(1.08, 1.2);
+          haze.animate([{ opacity: 0, transform: 'scaleX(1)' }, { opacity: .9, transform: `scaleX(${sx})`, offset: .3 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: t, easing: ease });
+          sharp.animate([{ opacity: 1 }, { opacity: .35, offset: .3 }, { opacity: 1 }], { duration: t, easing: ease });
+        },
+        // Double: the mark splits into two soft copies that drift apart and rejoin
+        () => {
+          const t = rand(1600, 2200), dx = rand(6, 14);
+          haze2.animate([{ opacity: 0, transform: 'translateX(0)' }, { opacity: .7, transform: `translateX(${-dx}px)`, offset: .45 }, { opacity: 0, transform: 'translateX(0)' }], { duration: t, easing: ease });
+          haze.animate([{ opacity: 0, transform: 'translateX(0)' }, { opacity: .6, transform: `translateX(${dx}px)`, offset: .45 }, { opacity: 0, transform: 'translateX(0)' }], { duration: t, easing: ease });
+          sharp.animate([{ opacity: 1 }, { opacity: .3, offset: .45 }, { opacity: 1 }], { duration: t, easing: ease });
+        },
+        // Flutter: two quick soft blinks
+        () => {
+          const k = [{ opacity: 0 }, { opacity: .85, offset: .2 }, { opacity: .1, offset: .45 }, { opacity: .75, offset: .65 }, { opacity: 0 }];
+          haze2.animate(k, { duration: 1300, easing: 'ease-in-out' });
+          sharp.animate([{ opacity: 1 }, { opacity: .4, offset: .2 }, { opacity: .9, offset: .45 }, { opacity: .5, offset: .65 }, { opacity: 1 }], { duration: 1300, easing: 'ease-in-out' });
+        },
+      ];
+
+      let lastMove = -1;
+      const next = () => setTimeout(() => {
+        // Skip while the visitor is playing with the cursor blur, or the tab is hidden
+        if (!document.hidden && !logo.classList.contains('is-hover')) {
+          let i; do { i = (Math.random() * moves.length) | 0; } while (i === lastMove);
+          lastMove = i; moves[i]();
+        }
+        next();
+      }, rand(4500, 9000));
+
+      setTimeout(next, 2500);
     })();
 
     /* ---------- Cursor blur on the logo ---------- */
